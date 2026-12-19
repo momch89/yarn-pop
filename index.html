@@ -1,0 +1,175 @@
+<!doctype html><html lang="ja"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Yarn Pop! ｜ 毛糸パズル</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&amp;display=swap"><style>
+*{box-sizing:border-box;touch-action:manipulation}body{margin:0;background:#ffe8e6;color:#592f49;font:bold 15px system-ui;display:grid;place-items:center;height:100dvh;background-image:linear-gradient(90deg,#fff4 50%,transparent 50%),linear-gradient(#fff4 50%,transparent 50%);background-size:36px 36px}canvas{width:min(100vw,50dvh,540px);display:block;aspect-ratio:1/2;cursor:pointer;touch-action:none}dialog{border:4px solid #fff;border-radius:26px;background:#fff3e4;color:#60304b;width:min(92vw,390px);text-align:center;box-shadow:0 8px #c88392;max-height:85dvh}dialog::backdrop{background:#34163699}button{font:inherit;border:0;border-radius:14px;background:white;color:inherit;padding:12px;margin:4px;box-shadow:0 3px #e2b5b3;cursor:pointer}b,button.on{background:#ef477c;color:white;padding:10px;border-radius:14px}p{line-height:1.7}section{display:grid;grid-template-columns:repeat(5,1fr);max-height:45dvh;overflow:auto;padding-bottom:8px}section button{padding:9px 0;font-size:13px}
+body{background:#030405;color:white;font-family:"Space Grotesk","Hiragino Sans",sans-serif}dialog{background:#101216;color:white;box-shadow:none;border:1px solid #40464b;border-radius:6px}button{background:#23262c;box-shadow:none;border-radius:4px}button.on{background:#bcff00;color:black;border-radius:4px}dialog::backdrop{background:#000c}</style>
+<canvas id="game" width="800" height="1600" aria-label="毛糸をほどくパズル"></canvas><dialog id="panel"></dialog>
+<script>
+const g=game.getContext('2d');g.scale(2,2)
+const motifs=Array.from('🍓🐈🍮🐳🌷🍇🐸🍩🐥🍉🐙🦊🍔🌈🐼🍒🐟🍰🦄🌵🐝🥑🐶🍕🐬🍄🐹🍋🐢🌻🦋🍑🦁🍦🐧🥕🐨🍎🐰🌸🐷🍭🐻🍊🐱🍣🐠🥝🦀🌙🦉🍍🐯🍪🐞🌹🐭🍞🐲🎀🐵🍌🐡🎃🐮🍬🐍🍐🐴🌞🦖🥞🐤🍈🐺🌺🦕🍧🐔⭐🐿🥐🐩🍫🐘🌴🐏🍏🦐🎂🐗🍆🐋🌼🐊🍟🐑🍥🐛🎄')
+let data={lv:1,best:{},theme:0,sound:true,vibe:true};try{Object.assign(data,JSON.parse(localStorage.yarnPop1))}catch{}
+function save(){try{localStorage.yarnPop1=JSON.stringify(data)}catch{}}
+const C=['#ff165e','#e0ff09','#00fbaa','#00d9ff','#975aff','#ecf6ff','#313352','#ff7116','#ff59da'],sym=['♥','★','◆','●','✦','☀','✚','▲','✿']
+let lv,grid,deck,bag,stack,row,total,count,score,best,combo,last,fx,flight,hint,seed,done,ac,cloth,cap,txt,bg,card,accent,time=0
+const rand=n=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296*n)|0
+function tone(n,d=.16,delay=0){
+ if(!data.sound||!ac)return
+ let o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime+delay
+ o.frequency.value=261.63*2**(n/12);o.type='sine';o.connect(a);a.connect(ac.destination);a.gain.setValueAtTime(.001,t);a.gain.exponentialRampToValueAtTime(.11,t+.008);a.gain.exponentialRampToValueAtTime(.001,t+d);o.start(t);o.stop(t+d)
+}
+function box(x,y,w,h,r,c){g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function label(s,x,y,size,c=txt,bold=700){g.font=bold+' '+size+'px "Space Grotesk","Hiragino Sans",system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle=c;g.fillText(s,x,y)}
+function line(x,y,X,Y,c,w){g.beginPath();g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.moveTo(x,y);g.lineTo(X,Y);g.stroke()}
+function start(n){
+ panel.close();lv=data.lv=n;save();seed=n*128;done=false;score=best=combo=last=count=0;stack=[];fx=[];bag=[];flight=hint=null;cap=n<11?6:n<101?5:4
+ let a=document.createElement('canvas');a.width=a.height=44;let p=a.getContext('2d',{willReadFrequently:true})
+ p.font='34px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';p.textAlign='center';p.textBaseline='middle';p.fillText(motifs[(n-1)%100],22,23,38)
+ let im=p.getImageData(0,0,44,44).data,sky=[3,8,2,4,1][(n-1)%5]
+ grid=Array.from({length:44},(_,y)=>Array.from({length:44},(_,x)=>{
+ let i=(44*y+x)*4,c=sky,u=x-21.5,v=y-22
+ if(y<2||y>=42)c=y%2?5:sky
+ else if((x%11==5&&y%10==6)||(x%11==4&&y%10==5)||(x%11==6&&y%10==5))c=5
+ if(n%100==1){
+ c=c===5?3:6;
+ let k=Math.abs(u)
+ if((u/16)**2+((v+3)/13)**2<1||v>=0&&k<15-.78*v)c=0
+ if(c===0&&((x+(Math.floor(y/5)%2)*3)%6===0&&y%5===0))c=1
+ if(v<-6&&v>-17&&k<14&&v<-7-Math.abs(k-7)*.8)c=2
+ if(k<2&&v<-12&&v>-20)c=2
+ if(k>=5&&k<=7&&v>=-2&&v<=1||v===3&&k<2||v===2&&k>1&&k<3)c=6
+ if(k>=8&&k<12&&v>=2&&v<=3)c=8
+ }else if(im[i+3]>120){
+ let dist=1e9;C.forEach((hex,j)=>{let d=[1,3,5].reduce((s,t,b)=>s+(parseInt(hex.slice(t,t+2),16)-im[i+b])**2,0);if(d<dist){dist=d;c=j}})
+ }
+ return n>100?[0,1,2,3,4,5,6,7,8].map((j)=>[5,6].includes(j)?j:[0,2,4,7,3,8,1][([0,2,4,7,3,8,1].indexOf(j)+Math.floor((n-1)/100))%7])[c]:c
+ }))
+ let h=n<=5?6:n<=30?4:n<=100?3:n<=200?2:1
+ let bands=[];for(let y=43;y>=0;y-=h){
+ let colors=[...new Set(grid.slice(Math.max(0,y-h+1),y+1).flat())]
+ bands.push({y,top:Math.max(0,y-h+1),colors})}
+ row=bands;deck=Array.from({length:6},()=>[]);total=0
+ for(let b of row)for(let c of b.colors){
+ let m=Math.min(...deck.map(q=>q.length)),opts=deck.map((q,i)=>i).filter(i=>deck[i].length<=m+(n>10?1:0))
+ deck[opts[rand(opts.length)]].push(c);total++}
+ cloth=document.createElement('canvas');cloth.width=cloth.height=704;let t=cloth.getContext('2d')
+ grid.forEach((r,y)=>r.forEach((c,x)=>{
+ t.save();t.translate(x*16,y*16);t.fillStyle=C[c];t.fillRect(0,0,16,16)
+ t.fillStyle='#39102d44';t.fillRect(0,0,16,16)
+ for(let j of [-1,1]){t.save();t.translate(8+j*3.9,8);t.rotate(.36*j);t.beginPath();t.ellipse(0,0,3.9,9,0,0,7);t.fillStyle=C[c];t.fill();t.fillStyle='#ffffff42';t.beginPath();t.ellipse(-1,-2,1.35,5.9,0,0,7);t.fill();t.restore()}t.restore()}))
+}
+function burst(x,y,c,N){for(let i=0;i<N;i++)fx.push({x,y,c:i%3?c:'#ffdf63',dx:Math.random()*290-145,dy:-Math.random()*275,at:performance.now(),s:6+Math.random()*14})}
+function take(i){
+ if(done||!deck[i].length||bag.length>=cap)return
+ if(flight){pulse(9);tone(-8);bag.push(deck[i].shift());hint=null;return}
+ pulse(10);tone(-23,.09);stack.push(JSON.stringify({row,deck,bag,score,count,best}));hint=null;bag.push(deck[i].shift());tone(-7);resolve()
+}
+function resolve(){
+ let b=row[0],i=bag.findIndex(c=>b.colors.includes(c))
+ if(i<0)return
+ let c=bag[i],cells=[]
+ for(let y=b.y;y>=b.top;y--)for(let j=0;j<44;j++){let x=y%2?j:43-j;if(grid[y][x]===c)cells.push([x,y])}
+ let now=performance.now();combo=now-last<2100?combo+1:1;best=Math.max(best,combo);last=now
+ flight={i,c,cells,at:now,d:Math.max(210,490-combo*27)}
+ let pitch=[0,4,7,9,12,16,19,21,24][Math.min(8,combo-1)]
+ if(combo>=6){tone(pitch-24,.27);tone(pitch-5,.2,.14)}tone(pitch,.36);tone(pitch+7,.2,.08)
+}
+function finish(){
+ pulse(combo>=6?26:12);tone(-19,.12);let {i,c}=flight;flight=null;bag.splice(i,1);let b=row[0];b.colors.splice(b.colors.indexOf(c),1);count++;score+=100*Math.min(combo,10)
+ burst(slot(i),514,C[c],12+Math.min(30,combo*3))
+ if(!b.colors.length){row.shift();burst(200,439,'white',25)}
+ if(row.length)return resolve()
+ done=true;data.best[lv]=Math.max(data.best[lv]||0,score);save()
+ for(let x=30;x<400;x+=60)burst(x,320,C[rand(9)],30)
+ ;[0,4,7,12,16,19,24].forEach((p,i)=>tone(p,.65,i*.085))
+}
+function undo(){
+ if(!stack.length||done)return
+ ;({row,deck,bag,score,count,best}=JSON.parse(stack.pop()));flight=hint=null;combo=last=0;fx=[];tone(-4)
+}
+function suggest(){
+ if(flight||done)return
+ if(bag.length>=cap)return undo()
+ let a=deck.map(q=>q.findIndex(c=>row[0].colors.includes(c))).map(v=>v<0?999:v)
+ hint=a.indexOf(Math.min(...a));if(a[hint]>=cap-bag.length){let q=deck[hint];q.unshift(...q.splice(a[hint],1))}
+}
+const slot=i=>200+(i-(cap-1)/2)*57
+function pulse(ms){if(data.vibe&&navigator.vibrate)navigator.vibrate(ms)}
+function spool(x,y,c,s=1){
+ g.save();g.translate(x,y);g.scale(s,s)
+ const col=C[c]
+ g.shadowBlur=13;g.shadowColor=col+'88'
+ box(-16,-17,32,34,4,col);g.shadowBlur=0
+ for(let j=-15;j<17;j+=3)line(-15,j+1,15,j-1,'#05041750',1)
+ for(let j of [-20,17])box(-20,j,40,3,1,col)
+ box(-10,-10,20,20,5,'#050608');label(sym[c],0,0,14,c===6?'#adb0ef':col)
+ g.restore()
+}
+function draw(now){
+ time=now;let theme=data.theme
+ bg='#060709';card='#14161b';txt='#f1f6ff';accent=['#c3ff04','#05e7ff','#ff572d'][theme]
+ box(0,0,400,800,0,bg)
+ function button(x,y,w,s,z=16){box(x,y,w,42,5,card);label(s,x+w/2,y+21,z)}
+ button(16,12,94,'LV '+String(lv).padStart(3,'0')+'  ▾');button(340,12,44,'⚙',22)
+ label('YARN',183,34,26);label('POP',252,34,26,accent)
+ for(let i=0;i<40;i++)box(19+6.5*i,72,5,7,0,i<count/total*40?accent:'#272a31')
+ label(count+' / '+total,338,76,15)
+ box(23,99,354,354,0,'#292d36');box(24,100,352,352,0,'#090b10')
+ for(let x of [19,381])for(let y of [95,457]){
+ line(x,y,x+(x<200?16:-16),y,accent,2);line(x,y,x,y+(y<200?16:-16),accent,2)}
+ let b=row[0]
+ if(b){
+ label('✦',200,245,55,'#ffffff22');label(score.toLocaleString(),200,297,26,'#ffffff99')
+ g.drawImage(cloth,0,0,704,(b.y+1)*16,24,100,352,(b.y+1)*8)
+ let f=flight,t=f?Math.min(1,(now-f.at)/f.d):0,m=f?Math.floor(t*f.cells.length):0
+ let hole='#090b10'
+ for(let y=b.top;y<=b.y;y++)for(let x=0;x<44;x++)if(!b.colors.includes(grid[y][x]))box(24+x*8,100+y*8,8,8,0,hole)
+ if(f)for(let j=0;j<m;j++){let [x,y]=f.cells[j];box(24+x*8,100+y*8,8,8,0,hole)}
+ let yy=100+8*(b.y+1)
+ for(let side of [13,387])label(side===13?'▶':'◀',side,yy-6,16,accent)
+ label("TARGET  /  今の色",79,476,13,accent)
+ b.colors.forEach((c,i)=>{let x=148+i*27;box(x-12,463,24,24,4,C[c]);label(sym[c],x,475,14,c===6?'white':'black')})
+ for(let i=0;i<cap;i++){let x=slot(i);box(x-25,496,50,50,5,'#1a1d23');if(i<bag.length)spool(x,521,bag[i],f&&f.i===i?1+.12*Math.sin(t*24):.92)}
+ if(f){
+ let [x,y]=f.cells[Math.min(m,f.cells.length-1)],X=28+x*8,Y=104+y*8,Z=slot(f.i)
+ g.save();g.shadowColor=C[f.c];g.shadowBlur=15
+ for(let j=-2;j<=2;j++){
+ g.beginPath();g.moveTo(X,Y);g.bezierCurveTo(X+100*Math.sin(t*7)+j*5,Y+96,Z-95+j*6,470,Z+j*3,517);g.strokeStyle=j===0?'white':C[f.c];g.lineWidth=j===0?2:5;g.stroke()}
+ g.restore();label('✦',X,Y,28,'white')
+ if(now-(f.tick||0)>54){f.tick=now;burst(X,Y,C[f.c],3);tone(18+Math.floor(10*t),.035)}
+ if(t>=1)finish()
+ }
+ }
+ box(16,556,368,166,7,'#0e1015')
+ deck.forEach((q,i)=>{
+ let x=50+i*60
+ for(let j=2;j>=0;j--){
+ let y=590+j*51
+ if(!j){box(x-27,y-27,54,54,4,hint===i?accent:'#2d313a');box(x-25,y-25,50,50,4,card)}else g.globalAlpha=.58
+ if(q.length>j)spool(x,y,q[j],j?.79:hint===i?1+.15*Math.sin(now/110):1)
+ g.globalAlpha=1;if(!j&&q.length>3){box(x+9,y+9,22,18,8,'#343743');label(q.length,x+20,y+18,11,'white')}
+ }
+ })
+ label(bag.length>=cap&&!flight?'満杯！「戻す」でやり直せるよ':hint!=null?'光る枠の糸巻きをタップ':'上の段をタップ  •  先の色は空き枠で待機',200,738,13)
+ button(12,750,113,'↶ 戻す');button(137,750,126,'✦ ヒント');button(275,750,113,'↻ リトライ',14)
+ if(combo>=2&&now-last<1600&&!done){
+ g.save();g.translate(284,408);g.rotate(-.12);let s=1+.24*Math.exp(-(now-last)/110);g.scale(s,s)
+ box(-80,-24,160,48,4,accent);label((combo>=6?'FEVER':'COMBO')+' ×'+combo,0,0,21,'black');g.restore()}
+ fx=fx.filter(o=>{let t=(now-o.at)/1000;if(t>.85)return false;g.globalAlpha=1-t/.85;label('✦',o.x+o.dx*t,o.y+o.dy*t+300*t*t,o.s,o.c);g.globalAlpha=1;return true})
+ if(done){
+ box(40,163,320,236,26,card);label('★  ★  ★',200,198,30,'#ffab19');label('CLEAR!',200,243,46,accent);label(score.toLocaleString()+' pt   /   '+best+' COMBO',200,290,18)
+ box(75,322,250,54,25,accent);label(lv===300?'ステージ一覧':'次のステージ  ▶',200,349,18,'black')}
+ requestAnimationFrame(draw)
+}
+function menu(levels=false){
+ panel.innerHTML=levels?'<h3>ステージ　'+Object.keys(data.best).length+' / 300</h3><section>'+Array.from({length:300},(_,i)=>'<button class="'+(i+1===lv?'on':'')+'" onclick="start('+(i+1)+')">'+motifs[i%100]+'<br>'+(i+1)+(data.best[i+1]?'✓':'')+'</button>').join('')+'</section>':'<h2>Yarn Pop!</h2><p>糸巻きの一番上の段から、編み地の下に表示された色を選ぼう。全色取ると次の段がほどけるよ。先に取った色は空き枠で待機。次の段に同じ色があると自動で連鎖！</p><p>すばやく続けて取ると得点アップ。<br>6連鎖でフィーバー！</p>'+['ACID','ICE','FLARE'].map((s,i)=>'<button class="'+(data.theme===i?'on':'')+'" onclick="data.theme='+i+';save();menu()">'+s+'</button>').join('')+'<p><button onclick="data.sound=!data.sound;save();menu()">♪ 効果音 '+(data.sound?'ON':'OFF')+'</button><button onclick="data.vibe=!data.vibe;save();pulse(20);menu()">振動 ' +(navigator.vibrate?(data.vibe?"ON":"OFF"):"非対応")+'</button><button onclick="menu(true)">ステージ一覧</button></p>'
+ panel.innerHTML+='<button onclick="panel.close()">閉じる</button>';if(!panel.open)panel.showModal();if(levels)panel.querySelector('.on').scrollIntoView({block:'center'})
+}
+game.onpointerdown=e=>{
+ let r=game.getBoundingClientRect(),x=(e.clientX-r.left)*400/r.width,y=(e.clientY-r.top)*800/r.height
+ try{ac??=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}
+ if(y<62)return menu(x<150)
+ if(done&&y>315&&y<388)return lv===300?menu(true):start(lv+1)
+ if(y>=750)return x<132?undo():x<270?suggest():start(lv)
+ if(y>555&&y<621&&x>=20&&x<380)take(Math.floor((x-20)/60))
+}
+start(data.lv);requestAnimationFrame(draw)
+</script></html>
