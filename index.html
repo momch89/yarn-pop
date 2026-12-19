@@ -1,7 +1,14 @@
 <!doctype html><html lang="ja"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Yarn Pop! ｜ 毛糸パズル</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&amp;display=swap"><style>
-*{box-sizing:border-box;touch-action:manipulation}body{margin:0;background:#ffe8e6;color:#592f49;font:bold 15px system-ui;display:grid;place-items:center;height:100dvh;background-image:linear-gradient(90deg,#fff4 50%,transparent 50%),linear-gradient(#fff4 50%,transparent 50%);background-size:36px 36px}canvas{width:min(100vw,50dvh,540px);display:block;aspect-ratio:1/2;cursor:pointer;touch-action:none}dialog{border:4px solid #fff;border-radius:26px;background:#fff3e4;color:#60304b;width:min(92vw,390px);text-align:center;box-shadow:0 8px #c88392;max-height:85dvh}dialog::backdrop{background:#34163699}button{font:inherit;border:0;border-radius:14px;background:white;color:inherit;padding:12px;margin:4px;box-shadow:0 3px #e2b5b3;cursor:pointer}b,button.on{background:#ef477c;color:white;padding:10px;border-radius:14px}p{line-height:1.7}section{display:grid;grid-template-columns:repeat(5,1fr);max-height:45dvh;overflow:auto;padding-bottom:8px}section button{padding:9px 0;font-size:13px}
-body{background:#030405;color:white;font-family:"Space Grotesk","Hiragino Sans",sans-serif}dialog{background:#101216;color:white;box-shadow:none;border:1px solid #40464b;border-radius:6px}button{background:#23262c;box-shadow:none;border-radius:4px}button.on{background:#bcff00;color:black;border-radius:4px}dialog::backdrop{background:#000c}</style>
+*{box-sizing:border-box;touch-action:manipulation}
+body{margin:0;background:#030405;color:white;font:700 15px "Space Grotesk","Hiragino Sans",system-ui,sans-serif;display:grid;place-items:center;height:100dvh}
+canvas{width:min(100vw,50dvh,540px);display:block;aspect-ratio:1/2;cursor:pointer;touch-action:none}
+dialog{background:#101216;color:white;border:1px solid #40464b;border-radius:6px;width:min(92vw,390px);text-align:center;max-height:85dvh}
+button{font:inherit;border:0;border-radius:4px;background:#23262c;color:inherit;padding:12px;margin:4px;cursor:pointer}
+button.on{background:#bcff00;color:black}p{line-height:1.7;text-align:left;font-size:14px}p.controls{text-align:center}
+section{display:grid;grid-template-columns:repeat(5,1fr);max-height:45dvh;overflow:auto;padding-bottom:8px}section button{padding:9px 0;font-size:13px}
+dialog::backdrop{background:#000c}
+</style>
 <canvas id="game" width="800" height="1600" aria-label="毛糸をほどくパズル"></canvas><dialog id="panel"></dialog>
 <script>
 const g=game.getContext('2d');g.scale(2,2)
@@ -9,7 +16,8 @@ const motifs=Array.from('🍓🐈🍮🐳🌷🍇🐸🍩🐥🍉🐙🦊🍔�
 let data={lv:1,best:{},theme:0,sound:true,vibe:true};try{Object.assign(data,JSON.parse(localStorage.yarnPop1))}catch{}
 function save(){try{localStorage.yarnPop1=JSON.stringify(data)}catch{}}
 const C=['#ff165e','#e0ff09','#00fbaa','#00d9ff','#975aff','#ecf6ff','#313352','#ff7116','#ff59da'],sym=['♥','★','◆','●','✦','☀','✚','▲','✿']
-let order,W,H,depth,lv,grid,deck,bag,stack,row,total,count,score,best,combo,last,fx,flight,hint,seed,done,ac,cloth,cap,txt,bg,card,accent,time=0
+let W,H,depth,lv,grid,deck,bag,stack,total,count,score,best,combo,last,fx,hint,seed,done,ac,cloth,cap,txt,bg,card,accent,time=0
+let heights,exposed,bottom,colorSlots,cursors,motion,serial,opened,lastTick,notice,noticeEnd
 const rand=n=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296*n)|0
 function tone(n,d=.16,delay=0){
  if(!data.sound||!ac)return
@@ -20,13 +28,19 @@ function box(x,y,w,h,r,c){g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.f
 function label(s,x,y,size,c=txt,bold=700){g.font=bold+' '+size+'px "Space Grotesk","Hiragino Sans",system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle=c;g.fillText(s,x,y)}
 function line(x,y,X,Y,c,w){g.beginPath();g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.moveTo(x,y);g.lineTo(X,Y);g.stroke()}
 function start(n){
- panel.close();lv=data.lv=n;save();W=n%2?90:71;H=n%2?92:71;seed=n*128;done=false;score=best=combo=last=count=0;stack=[];fx=[];bag=[];flight=hint=null;cap=n<11?6:n<101?5:4
+ panel.close();lv=data.lv=n;save()
+ W=n%2?90:71;H=n%2?92:71;seed=n*128;total=W*H
+ done=false;score=best=combo=last=count=opened=serial=lastTick=noticeEnd=0
+ stack=[];fx=[];motion=hint=null
+ heights=Array(W).fill(H)
+ exposed=Array(C.length).fill(0);cursors=Array(C.length).fill(0)
  let a=document.createElement('canvas');a.width=W;a.height=H;let p=a.getContext('2d',{willReadFrequently:true})
  p.font=Math.floor(W*.79)+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';p.textAlign='center';p.textBaseline='middle';p.fillText(motifs[(n-1)%100],W/2,H*.52,W*.9)
  let im=p.getImageData(0,0,W,H).data,sky=[3,8,2,4,1][(n-1)%5]
  grid=Array.from({length:H},(_,y)=>Array.from({length:W},(_,x)=>{
  let i=(W*y+x)*4,c=sky,u=(x+.5)*44/W-22,v=Math.floor(y*44/H)-22
- if(y<2||y>=H-2)c=y%2?5:sky
+ if(y>=H-2)c=(y+Math.floor(x/5))%2?5:sky
+ else if(y<2)c=y%2?5:sky
  else if((x%11==5&&y%10==6)||(x%11==4&&y%10==5)||(x%11==6&&y%10==5))c=5
  if(n%100==1){
  c=c===5?3:6;
@@ -42,147 +56,347 @@ function start(n){
  }
  return n>100?[0,1,2,3,4,5,6,7,8].map((j)=>[5,6].includes(j)?j:[0,2,4,7,3,8,1][([0,2,4,7,3,8,1].indexOf(j)+Math.floor((n-1)/100))%7])[c]:c
  }))
- let h=n<=5?5:n<=30?4:n<=100?3:2
- let bands=[];for(let y=H-1;y>=0;y-=h){
- let colors=[...new Set(grid.slice(Math.max(0,y-h+1),y+1).flat())]
- bands.push({y,top:Math.max(0,y-h+1),colors})}
- row=bands;order=Array.from({length:9},()=>[]);deck=Array.from({length:9},()=>[]);total=0
- for(let b of row)for(let c of b.colors){
- let m=Math.min(...deck.map(q=>q.length)),opts=deck.map((q,i)=>i).filter(i=>deck[i].length<=m+(n>10?1:0))
- let idx=opts[rand(opts.length)];order[idx].push(total);deck[idx].push(c);total++}
- depth=deck.map(q=>q.length);cloth=document.createElement('canvas');cloth.width=W*16;cloth.height=H*16;let t=cloth.getContext('2d')
+ deal();refreshBottom()
+ colorSlots=[...new Set([...bottom,...grid.flat()])]
+ cap=Math.max(n<11?6:n<101?5:4,colorSlots.length)
+ bag=Array(cap).fill(null)
+ cloth=document.createElement('canvas');cloth.width=W*16;cloth.height=H*16;let t=cloth.getContext('2d')
  grid.forEach((r,y)=>r.forEach((c,x)=>{
  t.save();t.translate(x*16,y*16);t.fillStyle=C[c];t.fillRect(0,0,16,16)
  t.fillStyle='#39102d44';t.fillRect(0,0,16,16)
  for(let j of [-1,1]){t.save();t.translate(8+j*3.9,8);t.rotate(.36*j);t.beginPath();t.ellipse(0,0,3.9,9,0,0,7);t.fillStyle=C[c];t.fill();t.fillStyle='#ffffff42';t.beginPath();t.ellipse(-1,-2,1.35,5.9,0,0,7);t.fill();t.restore()}t.restore()}))
 }
-function burst(x,y,c,N){for(let i=0;i<N;i++)fx.push({x,y,c:i%3?c:'#ffdf63',dx:Math.random()*290-145,dy:-Math.random()*275,at:performance.now(),s:6+Math.random()*14})}
-function offset(i){let ds=deck.map((q,k)=>q.length?depth[k]-q.length:Infinity);return Math.min(4,ds[i]-Math.min(...ds))}
-function locked(i,j=0){let d=depth[i]-deck[i].length+j;return lv>=7&&d>0&&(i+3*d+lv)%5===0?Math.max(0,Math.min(order[i][d]||0,d*4,5+d*2)-count-bag.length):0}
-function take(i){
- if(locked(i)){tone(-18);return}
- if(done||!deck[i].length||bag.length>=cap)return
- if(flight){pulse(9);tone(-8);bag.push(deck[i].shift());hint=null;return}
- pulse(10);tone(-23,.09);stack.push(JSON.stringify({row,deck,bag,score,count,best}));hint=null;bag.push(deck[i].shift());tone(-7);resolve()
+// Each column keeps the prefix grid[0..heights[x]-1], resting on the bottom rail.
+const REEL_SIZE=45, LANES=9
+function deal(){
+ const tickets=[], tail=Array(C.length).fill(null), prior=Array(C.length).fill(0)
+ for(let y=H-1;y>=0;y--)for(let x=0;x<W;x++){
+  const c=grid[y][x]
+  if(!tail[c] || tail[c].size===REEL_SIZE){
+   tail[c]={id:tickets.length,c,size:0}
+   tickets.push(tail[c])
+  }
+  tail[c].size++
+ }
+ // Give the bottom colors priority, but spread repeated colors across the lanes.
+ deck=Array.from({length:LANES},()=>[])
+ for(const reel of tickets){
+  const shortest=Math.min(...deck.map(q=>q.length))
+  const options=deck.map((q,i)=>i).filter(i=>deck[i].length<=shortest+(lv>10?1:0))
+  const i=options[rand(options.length)], d=deck[i].length
+  reel.home=i
+  reel.left=reel.size
+  reel.hidden=lv>=4 && (i*7+d*3+lv)%9===2
+  // The first remaining reel of any color must be usable regardless of the order of play.
+  reel.unlock=lv>=7 && d>0 && (i+3*d+lv)%5===0 ? Math.min(prior[reel.c],d*4,5+d*2) : 0
+  prior[reel.c]++
+  deck[i].push(reel)
+ }
+ depth=deck.map(q=>q.length)
 }
-function resolve(){
- let b=row[0],i=bag.findIndex(c=>b.colors.includes(c))
- if(i<0)return
- let c=bag[i],cells=[]
- for(let y=b.y;y>=b.top;y--)for(let j=0;j<W;j++){let x=y%2?j:W-1-j;if(grid[y][x]===c)cells.push([x,y])}
- let now=performance.now();combo=now-last<2100?combo+1:1;best=Math.max(best,combo);last=now
- flight={i,c,cells,at:now,d:Math.max(210,490-combo*27)}
- let pitch=[0,4,7,9,12,16,19,21,24][Math.min(8,combo-1)]
- if(combo>=6){tone(pitch-24,.27);tone(pitch-5,.2,.14)}tone(pitch,.36);tone(pitch+7,.2,.08)
+function refreshBottom(){
+ exposed.fill(0)
+ for(let x=0;x<W;x++)if(heights[x])exposed[grid[heights[x]-1][x]]++
+ bottom=[]
+ for(let c=0;c<C.length;c++)if(exposed[c])bottom.push(c)
 }
-function finish(){
- pulse(combo>=6?26:12);tone(-19,.12);let {i,c}=flight;flight=null;bag.splice(i,1);let b=row[0];b.colors.splice(b.colors.indexOf(c),1);count++;score+=100*Math.min(combo,10)
- burst(30+.85*slot(i),440,C[c],12+Math.min(30,combo*3))
- if(!b.colors.length){row.shift();burst(200,380,'white',25)}
- if(row.length)return resolve()
+function burst(x,y,c,N){
+ const at=performance.now()
+ for(let i=0;i<N;i++)fx.push({x,y,c:i%3?c:'#ffdf63',dx:Math.random()*245-122,dy:-Math.random()*210,at,s:5+Math.random()*12})
+}
+function offset(i){
+ if(!deck[i].length)return 0
+ let min=Infinity
+ for(let k=0;k<LANES;k++)if(deck[k].length)min=Math.min(min,depth[k]-deck[k].length)
+ return Math.min(4,depth[i]-deck[i].length-min)
+}
+function lockFor(reel){return Math.max(0,reel.unlock-opened)}
+function remember(){
+ stack.push(JSON.stringify({deck,bag,heights,score,count,best,opened,serial,cursors}))
+ if(stack.length>240)stack.shift()
+}
+function notify(s){notice=s;noticeEnd=performance.now()+1700}
+function take(i,j=0){
+ const reel=deck[i]?.[j]
+ if(done||!reel)return
+ if(lockFor(reel)){tone(-18);notify('あと '+lockFor(reel)+' 個の糸巻きで解放');return}
+ const k=bag.indexOf(null)
+ if(k<0){notify('空き枠なし  •  待機中の糸巻きをタップして戻す');tone(-18);return}
+ remember()
+ deck[i].splice(j,1)
+ if(!reel.stamp)opened++
+ reel.stamp=++serial
+ reel.hidden=false
+ bag[k]=reel
+ pulse(9);tone(-23,.09);tone(-7,.10)
+ hint=null;noticeEnd=0
+}
+function putBack(k){
+ const r=bag[k]
+ if(!r||done)return
+ remember()
+ bag[k]=null
+ deck[r.home].unshift(r)
+ hint=null;noticeEnd=0
+ pulse(7);tone(-12,.12)
+}
+// A bottom-color shortcut also reaches a matching reel behind the front line.
+// Prefer visible, unlocked reels. A last locked reel of its color must not strand the board.
+function locate(c){
+ let bestPos=null,cost=Infinity
+ for(let i=0;i<LANES;i++){
+  const q=deck[i]
+  for(let j=0;j<q.length;j++){
+   const r=q[j]
+   if(r.c!==c)continue
+   if(lockFor(r))continue
+   const rank=j
+   if(rank<cost){cost=rank;bestPos={i,j}}
+   if(!rank)return bestPos
+  }
+ }
+ return bestPos
+}
+function grabColor(c){
+ if(!exposed[c])return
+ const pos=locate(c)
+ if(!pos){notify('この色の糸巻きはセット済み');return}
+ const {i,j}=pos
+ take(i,j)
+}
+function activeColors(){
+ const rs=Array(C.length).fill(null)
+ for(let k=0;k<cap;k++){
+  const r=bag[k]
+  if(r&&exposed[r.c]&&(!rs[r.c]||rs[r.c].reel.stamp>r.stamp))rs[r.c]={reel:r,k}
+ }
+ return rs
+}
+// Commit one gravity step atomically. A column can lose at most one pixel per step.
+// Newly exposed pixels are only considered AFTER the fall, on the following step.
+function step(now){
+ if(done)return
+ motion=null
+ if(count===total){win();return}
+ const active=activeColors(),groups=[],falling=new Uint8Array(W)
+ const speed=Math.min(combo,8),quota=6+Math.floor(speed/3)
+ for(const c of bottom){
+  const a=active[c]
+  if(!a)continue
+  const {reel,k}=a, xs=[],from=cursors[c],limit=Math.min(quota,reel.left)
+  for(let j=0;j<W&&xs.length<limit;j++){
+   const x=(from+j)%W
+   if(heights[x]&&grid[heights[x]-1][x]===c)xs.push(x)
+  }
+  if(!xs.length)continue
+  cursors[c]=(xs[xs.length-1]+1)%W
+  groups.push({c,k,xs,reel})
+ }
+ if(!groups.length)return
+ const duration=Math.max(49,79-3*speed)
+ motion={at:now,duration,groups,falling}
+ for(const {c,k,xs,reel} of groups){
+  for(const x of xs){heights[x]--;falling[x]=1}
+  count+=xs.length
+  reel.left-=xs.length
+  if(reel.left===0){
+   bag[k]=null
+   combo=last&&now-last<2100?combo+1:1
+   last=now;best=Math.max(best,combo)
+   score+=100*Math.min(combo,10)
+   pulse(combo>=6?23:11);tone(-19,.12)
+   const pitch=[0,4,7,9,12,16,19,21,24][Math.min(8,combo-1)]
+   if(combo>=6){tone(pitch-24,.27);tone(pitch-5,.2,.14)}
+   tone(pitch,.31);tone(pitch+7,.18,.08)
+   burst(slot(k),430,C[c],10+Math.min(18,combo*2))
+  }
+  burst(50+(xs[0]+.5)*300/W,372,C[c],2)
+ }
+ if(now-lastTick>61){lastTick=now;tone(14+(count%7),.034)}
+ refreshBottom()
+}
+function win(){
  done=true;data.best[lv]=Math.max(data.best[lv]||0,score);save()
  for(let x=30;x<400;x+=60)burst(x,320,C[rand(9)],30)
  ;[0,4,7,12,16,19,24].forEach((p,i)=>tone(p,.65,i*.085))
 }
 function undo(){
  if(!stack.length||done)return
- ;({row,deck,bag,score,count,best}=JSON.parse(stack.pop()));flight=hint=null;combo=last=0;fx=[];tone(-4)
+ ;({deck,bag,heights,score,count,best,opened,serial,cursors}=JSON.parse(stack.pop()))
+ refreshBottom()
+ motion=hint=null;combo=last=noticeEnd=0;fx=[];tone(-4)
 }
 function suggest(){
- if(flight||done)return
- if(bag.length>=cap)return undo()
- let a=deck.map((q,i)=>locked(i)?999:q.findIndex(c=>row[0].colors.includes(c))).map(v=>v<0?999:v)
- hint=a.indexOf(Math.min(...a));if(a[hint]>=cap-bag.length){let q=deck[hint];q.unshift(...q.splice(a[hint],1))}
+ if(done)return
+ const active=activeColors()
+ const colors=bottom.filter(c=>!active[c]).sort((a,b)=>exposed[b]-exposed[a])
+ if(!colors.length){notify('いま出ている色はすべて回収中');return}
+ if(!bag.includes(null)){
+  const k=bag.findIndex(r=>active[r.c]?.reel!==r)
+  if(k<0){notify('巻き取り中  •  空き枠を待とう');return}
+  hint={k};noticeEnd=0;return
+ }
+ let c=colors.find(c=>deck.some(q=>q.length&&q[0].c===c&&!lockFor(q[0])))??colors[0]
+ const pos=locate(c)
+ if(pos){hint={c,i:!pos.j&&!lockFor(deck[pos.i][0])?pos.i:-1};noticeEnd=0}
 }
-const slot=i=>200+(i-(cap-1)/2)*57
+const pitchX=()=>Math.min(54,378/cap)
+const slot=i=>200+(i-(cap-1)/2)*pitchX()
+const chipX=c=>88+colorSlots.indexOf(c)*34
 function pulse(ms){if(data.vibe&&navigator.vibrate)navigator.vibrate(ms)}
-function spool(x,y,c,s=1){
- g.save();g.translate(x,y);g.scale(s,s)
- const col=C[c]
- g.shadowBlur=13;g.shadowColor=col+'88'
- box(-16,-17,32,34,4,col);g.shadowBlur=0
- for(let j=-15;j<17;j+=3)line(-15,j+1,15,j-1,'#05041750',1)
- for(let j of [-20,17])box(-20,j,40,3,1,col)
- box(-10,-10,20,20,5,'#050608');label(sym[c],0,0,14,c===6?'#adb0ef':col)
+function spool(x,y,r,emphasis=false){
+ const col=r.c===6?'#777eb5':C[r.c]
+ g.save();g.translate(x,y)
+ if(emphasis){g.shadowColor=col;g.shadowBlur=10}
+ box(-13,-12,26,24,3,col);g.shadowBlur=0
+ for(let p=-10;p<=10;p+=4)line(-12,p+1,12,p-1,'#0504175c',1)
+ for(let p of [-15,12])box(-16,p,32,3,1,col)
+ box(-13,-8,26,16,3,'#080910')
+ label(r.left,0,0,14,'#fff')
  g.restore()
+}
+function rackSpool(x,k,anim,t){
+ const r=bag[k]||anim?.reel
+ const lit=hint?.k===k
+ const half=(pitchX()-4)/2
+ box(x-half,413,half*2,50,5,lit?accent:anim?'#424854':'#191c23')
+ box(x-half+1.5,414.5,half*2-3,47,4,'#0c0f14')
+ if(!r)return
+ const col=r.c===6?'#868bc1':C[r.c]
+ const spin=anim?.reel===r
+ g.save();g.translate(x,430)
+ if(spin)g.scale(1+.055*Math.sin(t*Math.PI),1)
+ box(-16,-10,32,20,3,col+'42')
+ box(-16,-10,32*(1-r.left/r.size),20,2,col)
+ for(let z=-14;z<=14;z+=4)line(z,-8,z,8,'#0203095c',1)
+ for(let side of [-18,14])box(side,-12,4,24,1.5,col)
+ if(spin)line(-13,15*t-8,13,15*t-8,'#fff8',1.6)
+ box(-8,-8,16,16,4,'#07090d')
+ label(sym[r.c],0,0,12,col)
+ label(r.left,0,22,16,r.left?'#fff':accent)
+ g.restore()
+}
+function fabric(now){
+ const m=motion,t=m?Math.min(1,(now-m.at)/m.duration):1
+ const dh=300/H
+ box(49,75,302,302,0,'#292d36');box(50,76,300,300,0,'#0b0e13')
+ for(let x of [45,355])for(let y of [71,381]){
+  line(x,y,x+(x<200?14:-14),y,accent,2)
+  line(x,y,x,y+(y<200?14:-14),accent,2)
+ }
+ for(const x of [35,365])label(x===35?'▶':'◀',x,373,13,accent)
+ for(let x=0;x<W;){
+  const h=heights[x],drop=m?.falling[x]
+  let end=x+1
+  while(end<W&&heights[end]===h&&m?.falling[end]===drop)end++
+  if(h){
+   const left=Math.round(x*600/W)/2,right=Math.round(end*600/W)/2
+   const gap=drop?dh*(1-t*t):0
+   g.drawImage(cloth,x*16,0,(end-x)*16,16*h,50+left,376-h*dh-gap,right-left,h*dh)
+  }
+  x=end
+ }
+ if(m){
+  g.save()
+  for(const {c,xs,k} of m.groups){
+   const col=c===6?'#a0a6f2':C[c],dest=slot(k)
+   for(let j=0;j<xs.length;j++){
+    const x=50+(xs[j]+.5)*300/W
+    const delta=(t+j/xs.length)%1
+    g.globalAlpha=.76-.44*delta
+    box(x-1.3,373+delta*9,2.6,3,1,col)
+   }
+   const origin=50+(xs[Math.floor(xs.length/2)]+.5)*300/W
+   g.globalAlpha=1
+   g.beginPath();g.moveTo(origin,374)
+   g.bezierCurveTo(origin+Math.sin(now/90)*12,404,dest,396,dest,426)
+   g.strokeStyle=col;g.shadowColor=col;g.shadowBlur=12;g.lineWidth=3.5;g.stroke()
+   g.shadowBlur=0;g.lineWidth=1;g.strokeStyle='#fffe';g.stroke()
+  }
+  g.restore()
+ }
+ label('最下段',42,397,13,txt)
+ bottom.forEach(c=>{
+  const x=chipX(c),active=bag.some(r=>r?.c===c),lit=hint?.c===c
+  if(lit||active)box(x-16,382,32,30,5,lit?accent:'#fff')
+  box(x-14,384,28,26,4,'#08090c')
+  box(x-13,385,26,24,3,C[c])
+  label(sym[c],x,397,15,c===6?'#fff':'#09090c')
+ })
+ for(let k=0;k<cap;k++)rackSpool(slot(k),k,m?.groups.find(z=>z.k===k),t)
 }
 function draw(now){
  time=now;let theme=data.theme
  bg='#060709';card='#14161b';txt='#f1f6ff';accent=['#c3ff04','#05e7ff','#ff572d'][theme]
+ if(!done&&!panel.open&&(!motion||now>=motion.at+motion.duration))step(now)
+ if(hint?.c!=null&&!exposed[hint.c])hint=null
  box(0,0,400,800,0,bg)
  function button(x,y,w,s,z=16){box(x,y,w,42,5,card);label(s,x+w/2,y+21,z)}
- button(16,12,94,'LV '+String(lv).padStart(3,'0')+'  ▾');button(340,12,44,'⚙',22)
- label('YARN',183,34,26);label('POP',252,34,26,accent)
- for(let i=0;i<40;i++)box(19+6.5*i,72,5,7,0,i<count/total*40?accent:'#272a31')
- label(count+' / '+total,338,76,15)
- g.save();g.translate(30,-2);g.scale(.85,.85);box(23,99,354,354,0,'#292d36');box(24,100,352,352,0,'#090b10')
- for(let x of [19,381])for(let y of [95,457]){
- line(x,y,x+(x<200?16:-16),y,accent,2);line(x,y,x,y+(y<200?16:-16),accent,2)}
- let b=row[0]
- if(b){
- label('✦',200,245,55,'#ffffff22');label(score.toLocaleString(),200,297,26,'#ffffff99')
- g.drawImage(cloth,0,0,W*16,(b.y+1)*16,24,100,352,(b.y+1)*352/H)
- let f=flight,t=f?Math.min(1,(now-f.at)/f.d):0,m=f?Math.floor(t*f.cells.length):0
- let hole='#090b10'
- for(let y=b.top;y<=b.y;y++)for(let x=0;x<W;x++)if(!b.colors.includes(grid[y][x]))box(24+x*352/W,100+y*352/H,352/W+.6,352/H+.6,0,hole)
- if(f)for(let j=0;j<m;j++){let [x,y]=f.cells[j];box(24+x*352/W,100+y*352/H,352/W+.6,352/H+.6,0,hole)}
- let yy=100+352/H*(b.y+1)
- for(let side of [13,387])label(side===13?'▶':'◀',side,yy-6,16,accent)
- label("TARGET  /  今の色",79,476,13,accent)
- b.colors.forEach((c,i)=>{let x=148+i*27;box(x-12,463,24,24,4,C[c]);label(sym[c],x,475,14,c===6?'white':'black')})
- for(let i=0;i<cap;i++){let x=slot(i);box(x-25,496,50,50,5,'#1a1d23');if(i<bag.length)spool(x,521,bag[i],f&&f.i===i?1+.12*Math.sin(t*24):.92)}
- if(f){
- let [x,y]=f.cells[Math.min(m,f.cells.length-1)],X=24+(x+.5)*352/W,Y=100+(y+.5)*352/H,Z=slot(f.i)
- g.save();g.shadowColor=C[f.c];g.shadowBlur=15
- for(let j=-2;j<=2;j++){
- g.beginPath();g.moveTo(X,Y);g.bezierCurveTo(X+100*Math.sin(t*7)+j*5,Y+96,Z-95+j*6,470,Z+j*3,517);g.strokeStyle=j===0?'white':C[f.c];g.lineWidth=j===0?2:5;g.stroke()}
- g.restore();label('✦',X,Y,28,'white')
- if(now-(f.tick||0)>54){f.tick=now;burst(30+.85*X,.85*Y,C[f.c],3);tone(18+Math.floor(10*t),.035)}
- if(t>=1)finish()
- }
- }
- g.restore();box(15,468,370,255,6,'#101218')
+ button(16,7,94,'LV '+String(lv).padStart(3,'0')+'  ▾');button(340,7,44,'⚙',22)
+ label('YARN',183,29,26);label('POP',252,29,26,accent)
+ for(let i=0;i<40;i++)box(19+6.3*i,57,4.8,6,0,i<count/total*40?accent:'#272a31')
+ label(count+' / '+total,332,60,14)
+ fabric(now)
+ box(15,468,370,255,6,'#101218')
  deck.forEach((q,i)=>{
- let x=40+i*40,off=offset(i)
- for(let r=0;r<7;r++){
- let y=489+r*35,j=r-off,c=q[j],lock=locked(i,j)
- box(x-19,y-16,38,33,4,j<0||c==null?'#07080b':'#1c2029')
- if(c==null)continue
- if(lock){box(x-14,y-14,28,28,4,'#3664b3');label(lock,x,y,16);continue}
- if(!j){
- let active=hint===i
- box(x-19,y-16,38,33,5,active?accent:'#414859')
- box(x-17,y-14,34,29,4,'#080a10')
- spool(x,y,c,active?.79+.09*Math.sin(now/100):.73)
- }else if(lv>=4&&(i*7+(depth[i]-q.length+j)*3+lv)%9===2)label('?',x,y,20)
- else{
- box(x-12,y-10,24,24,12,'#030507');box(x-12,y-12,24,24,12,C[c])
- box(x-7,y-9,11,4,2,'#ffffff55');label(sym[c],x,y+1,12,c===6?'white':'black')
- }
- if(r===6&&q.length>j+1)label('+'+(q.length-j-1),x+9,y+9,10)
- }
+  const x=40+i*40,off=offset(i)
+  for(let row=0;row<7;row++){
+   const y=489+row*35,j=row-off,r=q[j]
+   box(x-19,y-16,38,33,4,!r?'#07080b':'#1c2029')
+   if(!r)continue
+   const c=r.c,lock=lockFor(r)
+   if(lock){
+    box(x-14,y-14,28,28,4,'#215b9e')
+    label(lock,x,y+3,14);line(x-4,y-9,x+4,y-9,'#9ae5ff',2);continue
+   }
+   if(!j){
+    const lit=hint?.i===i
+    box(x-19,y-16,38,33,5,lit?accent:'#101218')
+    spool(x,y,r,!!exposed[c])
+   }else if(r.hidden)label('?',x,y,20)
+   else{
+    box(x-12,y-10,24,24,12,'#030507');box(x-12,y-12,24,24,12,C[c])
+    box(x-7,y-9,11,4,2,'#ffffff55');label(sym[c],x,y+1,12,c===6?'white':'black')
+   }
+   if(row===6&&q.length>j+1){box(x-4,y+4,22,12,3,'#07080c');label('+'+(q.length-j-1),x+7,y+10,9)}
+  }
  })
- label(bag.length>=cap&&!flight?'満杯！「戻す」でやり直せるよ':hint!=null?'光る枠の糸巻きをタップ':'各列の糸巻きをタップ  •  丸いマスは次の色',200,738,13)
+ let message='糸巻きか最下段の色をタップ  •  数字は残りのピクセル数'
+ if(!bag.includes(null))message=motion?'巻き取り中  •  数字が 0 になると枠が空きます':'満杯  •  待機中の糸巻きをタップして戻す'
+ if(hint)message=hint.k!=null?'光る枠の糸巻きをタップして戻す':'光る枠の色をタップ'
+ if(now<noticeEnd)message=notice
+ label(message,200,737,12)
  button(12,750,113,'↶ 戻す');button(137,750,126,'✦ ヒント');button(275,750,113,'↻ リトライ',14)
  if(combo>=2&&now-last<1600&&!done){
- g.save();g.translate(284,351);g.rotate(-.12);let s=1+.24*Math.exp(-(now-last)/110);g.scale(s,s)
+ g.save();g.translate(269,132);g.rotate(-.12);let s=1+.24*Math.exp(-(now-last)/110);g.scale(s,s)
  box(-80,-24,160,48,4,accent);label((combo>=6?'FEVER':'COMBO')+' ×'+combo,0,0,21,'black');g.restore()}
- fx=fx.filter(o=>{let t=(now-o.at)/1000;if(t>.85)return false;g.globalAlpha=1-t/.85;label('✦',o.x+o.dx*t,o.y+o.dy*t+300*t*t,o.s,o.c);g.globalAlpha=1;return true})
+ fx=fx.filter(o=>{let t=(now-o.at)/1000;if(t>.85)return false;g.globalAlpha=Math.max(0,Math.min(1,1-t/.85));label('✦',o.x+o.dx*t,o.y+o.dy*t+300*t*t,o.s,o.c);g.globalAlpha=1;return true})
  if(done){
  box(40,163,320,236,26,card);label('★  ★  ★',200,198,30,'#ffab19');label('CLEAR!',200,243,46,accent);label(score.toLocaleString()+' pt   /   '+best+' COMBO',200,290,18)
  box(75,322,250,54,25,accent);label(lv===300?'ステージ一覧':'次のステージ  ▶',200,349,18,'black')}
  requestAnimationFrame(draw)
 }
 function menu(levels=false){
- panel.innerHTML=levels?'<h3>ステージ　'+Object.keys(data.best).length+' / 300</h3><section>'+Array.from({length:300},(_,i)=>'<button class="'+(i+1===lv?'on':'')+'" onclick="start('+(i+1)+')">'+motifs[i%100]+'<br>'+(i+1)+(data.best[i+1]?'✓':'')+'</button>').join('')+'</section>':'<h2>Yarn Pop!</h2><p>各列の先頭にある糸巻きから、編み地の下に表示された色を選ぼう。全色取ると次の段がほどけるよ。先に取った色は空き枠で待機。次の段に同じ色があると自動で連鎖！</p><p>すばやく続けて取ると得点アップ。<br>6連鎖でフィーバー！<br>？は手前を取ると色が判明。青い数字は糸巻きを取るたびに減り、0で解放。ヒントは空き枠が足りないとき、必要な色を先頭に移動します。</p>'+['ACID','ICE','FLARE'].map((s,i)=>'<button class="'+(data.theme===i?'on':'')+'" onclick="data.theme='+i+';save();menu()">'+s+'</button>').join('')+'<p><button onclick="data.sound=!data.sound;save();menu()">♪ 効果音 '+(data.sound?'ON':'OFF')+'</button><button onclick="data.vibe=!data.vibe;save();pulse(20);menu()">振動 ' +(navigator.vibrate?(data.vibe?"ON":"OFF"):"非対応")+'</button><button onclick="menu(true)">ステージ一覧</button></p>'
+ panel.innerHTML=levels?'<h3>ステージ　'+Object.keys(data.best).length+' / 300</h3><section>'+Array.from({length:300},(_,i)=>'<button class="'+(i+1===lv?'on':'')+'" onclick="start('+(i+1)+')">'+motifs[i%100]+'<br>'+(i+1)+(data.best[i+1]?'✓':'')+'</button>').join('')+'</section>':'<h2>Yarn Pop!</h2><p>各列の先頭の糸巻きか、編み地の下の色をタップ。最下段に出た同じ色の糸を自動で回収します。取れた列だけが一段下がり、他の色も同時に巻き取れます。</p><p>数字はあと何ピクセル巻けるかを表します。0で枠が空きます。枠の糸巻きをタップすると、残量を保ったまま元の列に戻せます。</p><p>？は先頭で色が判明。青いロックは新しい糸巻きをセットすると減ります。続けて巻き終えると得点アップ。6連鎖でフィーバー！</p>'+['ACID','ICE','FLARE'].map((s,i)=>'<button class="'+(data.theme===i?'on':'')+'" onclick="data.theme='+i+';save();menu()">'+s+'</button>').join('')+'<p class="controls"><button onclick="data.sound=!data.sound;save();menu()">♪ 効果音 '+(data.sound?'ON':'OFF')+'</button><button onclick="data.vibe=!data.vibe;save();pulse(20);menu()">振動 ' +(navigator.vibrate?(data.vibe?"ON":"OFF"):"非対応")+'</button><button onclick="menu(true)">ステージ一覧</button></p>'
  panel.innerHTML+='<button onclick="panel.close()">閉じる</button>';if(!panel.open)panel.showModal();if(levels)panel.querySelector('.on').scrollIntoView({block:'center'})
 }
 game.onpointerdown=e=>{
  let r=game.getBoundingClientRect(),x=(e.clientX-r.left)*400/r.width,y=(e.clientY-r.top)*800/r.height
  try{ac??=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}
- if(y<62)return menu(x<150)
+ if(y<53&&(x<118||x>332))return menu(x<150)
  if(done&&y>315&&y<388)return lv===300?menu(true):start(lv+1)
  if(y>=750)return x<132?undo():x<270?suggest():start(lv)
+ if(done)return
+ if(y>=381&&y<413){
+  const c=colorSlots[Math.round((x-88)/34)]
+  if(c!=null)grabColor(c)
+  return
+ }
+ if(y>=413&&y<466){
+  const k=Math.round((x-slot(0))/pitchX())
+  if(k>=0&&k<cap&&Math.abs(x-slot(k))<=pitchX()/2)putBack(k)
+  return
+ }
  if(y>468&&y<723&&x>=20&&x<380){let i=Math.floor((x-20)/40);if(Math.abs(y-489-offset(i)*35)<=18)take(i)}
 }
 start(data.lv);requestAnimationFrame(draw)
