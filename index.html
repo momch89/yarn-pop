@@ -15,7 +15,7 @@ const g=game.getContext('2d');g.scale(2,2)
 const motifs=Array.from('🍓🐈🍮🐳🌷🍇🐸🍩🐥🍉🐙🦊🍔🌈🐼🍒🐟🍰🦄🌵🐝🥑🐶🍕🐬🍄🐹🍋🐢🌻🦋🍑🦁🍦🐧🥕🐨🍎🐰🌸🐷🍭🐻🍊🐱🍣🐠🥝🦀🌙🦉🍍🐯🍪🐞🌹🐭🍞🐲🎀🐵🍌🐡🎃🐮🍬🐍🍐🐴🌞🦖🥞🐤🍈🐺🌺🦕🍧🐔⭐🐿🥐🐩🍫🐘🌴🐏🍏🦐🎂🐗🍆🐋🌼🐊🍟🐑🍥🐛🎄')
 let data={lv:1,best:{},theme:0,sound:true,vibe:true};try{Object.assign(data,JSON.parse(localStorage.yarnPop1))}catch{}
 function save(){try{localStorage.yarnPop1=JSON.stringify(data)}catch{}}
-const C=['#ff165e','#e0ff09','#00fbaa','#00d9ff','#975aff','#ecf6ff','#313352','#ff7116','#ff59da'],sym=['♥','★','◆','●','✦','☀','✚','▲','✿']
+const C=['#ff165e','#e0ff09','#00fbaa','#00d9ff','#975aff','#ecf6ff','#313352','#ff7116','#ff59da','#ffcc42','#ff987d','#aa5934','#ec2932','#a8ed44','#137c65','#3676ed','#9ca8c4','#ffdbac'],sym=['♥','★','◆','●','✦','☀','✚','▲','✿','✸','◇','■','▼','✖','☾','♠','○','♦']
 let W,H,depth,lv,grid,deck,bag,stack,total,count,score,best,combo,last,fx,hint,seed,done,ac,cloth,cap,txt,bg,card,accent,time=0
 let heights,exposed,bottom,colorSlots,cursors,motion,serial,opened,lastTick,notice,noticeEnd
 const rand=n=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296*n)|0
@@ -46,12 +46,29 @@ function motifPixels(glyph){
  const ctx=out.getContext('2d',{willReadFrequently:true})
  if(ink){
   const size=Math.max(r-l+1,b-t+1)
-  const zoom=Math.max(1.12,Math.min(1.28,Math.sqrt(.94*size*size/ink)))
+  // Profile animals often have eyes near a corner. Keep their whole outline.
+  const profile='🐈🐳🐥🐟🦄🐝🐬🐢🦋🐧🐠🦀🐞🐡🐍🐴🦖🐤🦕🐔🐿🐩🐘🐏🦐🐋🐊🐑🐛'
+  const portrait='🐸🐙🦊🐼🐶🐹🦁🐨🐰🐷🐻🐱🦉🐯🐭🐲🐵🎃🐮🌞🐺🐗'
+  const zoom=profile.includes(glyph)?.975:portrait.includes(glyph)?1.035:1.105
   const crop=size/zoom
   ctx.imageSmoothingQuality='high'
   ctx.drawImage(src,(l+r+1-crop)/2,(t+b+1-crop)/2,crop,crop,0,0,W,H)
  }
  return ctx.getImageData(0,0,W,H).data
+}
+// Split broad areas into lit and shaded stitches at the silhouette only.
+const highlight=[8,5,13,5,8,5,16,9,5,17,17,10,10,1,2,3,5,5]
+const shadow=[12,13,14,15,15,16,6,11,4,7,12,6,11,14,6,4,15,10]
+function shadeEdges(pixels){
+ const edge=Math.round(W*.058)
+ return pixels.map((row,y)=>row.map((c,x)=>{
+  if(c<0||c===6)return c
+  const ahead=pixels[y-edge]?.[x-edge],behind=pixels[y+edge]?.[x+edge]
+  const inside=(dx,dy)=>pixels[y+dy]?.[x+dx]===c
+  if(ahead===-1&&inside(2,2)&&inside(1,1))return highlight[c]
+  if(behind===-1&&inside(-2,-2)&&inside(-1,-1))return shadow[c]
+  return c
+ }))
 }
 function pattern(x,y,base,trim){
  if(y>=H-2)return (y+Math.floor(x/5))%2?trim:base
@@ -65,10 +82,10 @@ function start(n){
  stack=[];fx=[];motion=hint=null
  heights=Array(W).fill(H)
  exposed=Array(C.length).fill(0);cursors=Array(C.length).fill(0)
- const inkCounts=C.map(()=>0)
+ const inkCounts=C.map(()=>0),rgb=C.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)))
  const im=n%100===1?null:motifPixels(motifs[(n-1)%100]),sky=[3,8,2,4,1][(n-1)%5]
  grid=Array.from({length:H},(_,y)=>Array.from({length:W},(_,x)=>{
- let i=(W*y+x)*4,c=sky,u=(x+.5)*30/W-15,v=Math.floor((y+.5)*30/H)-16
+ let i=(W*y+x)*4,c=sky,u=(x+.5)*32/W-16,v=Math.floor((y+.5)*32/H)-17
  if(im&&im[i+3]<=120)return -1
 
  if(n%100==1){
@@ -78,26 +95,36 @@ function start(n){
  if(c===0&&((Math.floor(u+22)+(Math.floor((v+22)/5)%2)*3)%6===0&&(v+22)%5===0))c=1
  if(v<-6&&v>-17&&k<14&&v<-7-Math.abs(k-7)*.8)c=2
  if(k<2&&v<-12&&v>-20)c=2
+ if(c===0&&k>11)c=12
+ if(c===0&&u<-6&&v<-3)c=10
+ if(c===2&&u>4)c=14
+ if(c===2&&u<-5)c=13
+ if(c===1&&u>0)c=9
  if(k>=5&&k<=7&&v>=-2&&v<=1||v===3&&k<2||v===2&&k>1&&k<3)c=6
  if(k>=8&&k<12&&v>=2&&v<=3)c=8
  }else{
- let dist=1e9;C.forEach((hex,j)=>{let d=[1,3,5].reduce((s,t,b)=>s+(parseInt(hex.slice(t,t+2),16)-im[i+b])**2,0);if(d<dist){dist=d;c=j}})
+ let dist=1e9;rgb.forEach(([r,g,b],j)=>{let d=(r-im[i])**2+(g-im[i+1])**2+(b-im[i+2])**2;if(d<dist){dist=d;c=j}})
   inkCounts[c]++
  }
  return c
  }))
+ if(im)grid=shadeEdges(grid)
  let backdrop=sky
  if(im&&inkCounts[sky]>total*.06){
   backdrop=[6,4,3,8,2,1].find(c=>inkCounts[c]<total*.03)??inkCounts.indexOf(Math.min(...inkCounts))
  }
  grid=grid.map((row,y)=>row.map((c,x)=>{
- if(c<0)c=pattern(x,y,backdrop,5)
- return n>100?[0,1,2,3,4,5,6,7,8].map((j)=>[5,6].includes(j)?j:[0,2,4,7,3,8,1][([0,2,4,7,3,8,1].indexOf(j)+Math.floor((n-1)/100))%7])[c]:c
+ if(c<0)c=pattern(x,y,(y>H*.75+Math.sin(x/W*5)*H*.08)?shadow[backdrop]:backdrop,5)
+ return n>100&&c<9?[0,1,2,3,4,5,6,7,8].map((j)=>[5,6].includes(j)?j:[0,2,4,7,3,8,1][([0,2,4,7,3,8,1].indexOf(j)+Math.floor((n-1)/100))%7])[c]:c
  }))
  deal();refreshBottom()
  colorSlots=[...new Set([...bottom,...grid.flat()])]
  cap=Math.max(n<11?6:n<101?5:4,colorSlots.length)
  bag=Array(cap).fill(null)
+ const vh=800+extra()
+ game.height=2*vh;g.setTransform(2,0,0,2,0,0)
+ game.style.aspectRatio='400/'+vh
+ game.style.width='min(100vw,'+(40000/vh)+'dvh,540px)' 
  cloth=document.createElement('canvas');cloth.width=W*16;cloth.height=H*16;let t=cloth.getContext('2d')
  grid.forEach((r,y)=>r.forEach((c,x)=>{
  t.save();t.translate(x*16,y*16);t.fillStyle=C[c];t.fillRect(0,0,16,16)
@@ -246,7 +273,7 @@ function step(now){
    const pitch=[0,4,7,9,12,16,19,21,24][Math.min(8,combo-1)]
    if(combo>=6){tone(pitch-24,.27);tone(pitch-5,.2,.14)}
    tone(pitch,.31);tone(pitch+7,.18,.08)
-   burst(slot(k),430,C[c],10+Math.min(18,combo*2))
+   burst(slot(k),slotY(k),C[c],10+Math.min(18,combo*2))
   }
   burst(50+(xs[0]+.5)*300/W,372,C[c],2)
  }
@@ -278,9 +305,14 @@ function suggest(){
  const pos=locate(c)
  if(pos){hint={c,i:!pos.j&&!lockFor(deck[pos.i][0])?pos.i:-1};noticeEnd=0}
 }
-const pitchX=()=>Math.min(54,378/cap)
-const slot=i=>200+(i-(cap-1)/2)*pitchX()
-const chipX=c=>88+colorSlots.indexOf(c)*34
+function extra(){return cap>9?84:0}
+const cols=()=>Math.min(9,cap)
+const pitchX=()=>Math.min(54,378/cols())
+const slot=i=>200+(i%cols()-(cols()-1)/2)*pitchX()
+const slotY=i=>430+(extra()?32+52*Math.floor(i/9):0)
+const chipX=c=>88+colorSlots.indexOf(c)%9*34
+const chipY=c=>397+32*Math.floor(colorSlots.indexOf(c)/9)
+const dark=c=>[6,11,14,15].includes(c)
 function pulse(ms){if(data.vibe&&navigator.vibrate)navigator.vibrate(ms)}
 function spool(x,y,r,emphasis=false){
  const col=r.c===6?'#777eb5':C[r.c]
@@ -347,7 +379,7 @@ function fabric(now){
    const origin=50+(xs[Math.floor(xs.length/2)]+.5)*300/W
    g.globalAlpha=1
    g.beginPath();g.moveTo(origin,374)
-   g.bezierCurveTo(origin+Math.sin(now/90)*12,404,dest,396,dest,426)
+   g.bezierCurveTo(origin+Math.sin(now/90)*12,404,dest,slotY(k)-34,dest,slotY(k)-4)
    g.strokeStyle=col;g.shadowColor=col;g.shadowBlur=12;g.lineWidth=3.5;g.stroke()
    g.shadowBlur=0;g.lineWidth=1;g.strokeStyle='#fffe';g.stroke()
   }
@@ -356,25 +388,27 @@ function fabric(now){
  label('最下段',42,397,13,txt)
  bottom.forEach(c=>{
   const x=chipX(c),active=bag.some(r=>r?.c===c),lit=hint?.c===c
+  g.save();g.translate(0,chipY(c)-397)
   if(lit||active)box(x-16,382,32,30,5,lit?accent:'#fff')
   box(x-14,384,28,26,4,'#08090c')
   box(x-13,385,26,24,3,C[c])
-  label(sym[c],x,397,15,c===6?'#fff':'#09090c')
+  label(sym[c],x,397,15,dark(c)?'#fff':'#09090c');g.restore()
  })
- for(let k=0;k<cap;k++)rackSpool(slot(k),k,m?.groups.find(z=>z.k===k),t)
+ for(let k=0;k<cap;k++){g.save();g.translate(0,slotY(k)-430);rackSpool(slot(k),k,m?.groups.find(z=>z.k===k),t);g.restore()}
 }
 function draw(now){
  time=now;let theme=data.theme
  bg='#060709';card='#14161b';txt='#f1f6ff';accent=['#c3ff04','#05e7ff','#ff572d'][theme]
  if(!done&&!panel.open&&(!motion||now>=motion.at+motion.duration))step(now)
  if(hint?.c!=null&&!exposed[hint.c])hint=null
- box(0,0,400,800,0,bg)
+ box(0,0,400,800+extra(),0,bg)
  function button(x,y,w,s,z=16){box(x,y,w,42,5,card);label(s,x+w/2,y+21,z)}
  button(16,7,94,'LV '+String(lv).padStart(3,'0')+'  ▾');button(340,7,44,'⚙',22)
  label('YARN',183,29,26);label('POP',252,29,26,accent)
  for(let i=0;i<40;i++)box(19+6.3*i,57,4.8,6,0,i<count/total*40?accent:'#272a31')
  label(count+' / '+total,332,60,14)
  fabric(now)
+ g.save();g.translate(0,extra())
  box(15,468,370,255,6,'#101218')
  deck.forEach((q,i)=>{
   const x=40+i*40,off=offset(i)
@@ -394,7 +428,7 @@ function draw(now){
    }else if(r.hidden)label('?',x,y,20)
    else{
     box(x-12,y-10,24,24,12,'#030507');box(x-12,y-12,24,24,12,C[c])
-    box(x-7,y-9,11,4,2,'#ffffff55');label(sym[c],x,y+1,12,c===6?'white':'black')
+    box(x-7,y-9,11,4,2,'#ffffff55');label(sym[c],x,y+1,12,dark(c)?'white':'black')
    }
    if(row===6&&q.length>j+1){box(x-4,y+4,22,12,3,'#07080c');label('+'+(q.length-j-1),x+7,y+10,9)}
   }
@@ -405,6 +439,7 @@ function draw(now){
  if(now<noticeEnd)message=notice
  label(message,200,737,12)
  button(12,750,113,'↶ 戻す');button(137,750,126,'✦ ヒント');button(275,750,113,'↻ リトライ',14)
+ g.restore()
  if(combo>=2&&now-last<1600&&!done){
  g.save();g.translate(269,132);g.rotate(-.12);let s=1+.24*Math.exp(-(now-last)/110);g.scale(s,s)
  box(-80,-24,160,48,4,accent);label((combo>=6?'FEVER':'COMBO')+' ×'+combo,0,0,21,'black');g.restore()}
@@ -419,22 +454,24 @@ function menu(levels=false){
  panel.innerHTML+='<button onclick="panel.close()">閉じる</button>';if(!panel.open)panel.showModal();if(levels)panel.querySelector('.on').scrollIntoView({block:'center'})
 }
 game.onpointerdown=e=>{
- let r=game.getBoundingClientRect(),x=(e.clientX-r.left)*400/r.width,y=(e.clientY-r.top)*800/r.height
+ let r=game.getBoundingClientRect(),x=(e.clientX-r.left)*400/r.width,y=(e.clientY-r.top)*(800+extra())/r.height
  try{ac??=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}
  if(y<53&&(x<118||x>332))return menu(x<150)
  if(done&&y>315&&y<388)return lv===300?menu(true):start(lv+1)
- if(y>=750)return x<132?undo():x<270?suggest():start(lv)
+ if(y>=750+extra())return x<132?undo():x<270?suggest():start(lv)
  if(done)return
- if(y>=381&&y<413){
-  const c=colorSlots[Math.round((x-88)/34)]
+ if(y>=381&&y<(extra()?445:413)){
+  const j=Math.round((x-88)/34);if(j<0||j>8)return
+  const c=colorSlots[j+(y>=413?9:0)]
   if(c!=null)grabColor(c)
   return
  }
- if(y>=413&&y<466){
-  const k=Math.round((x-slot(0))/pitchX())
+ if(y>=(extra()?445:413)&&y<466+extra()){
+  const k=Math.round((x-slot(0))/pitchX())+(extra()&&y>=497?9:0)
   if(k>=0&&k<cap&&Math.abs(x-slot(k))<=pitchX()/2)putBack(k)
   return
  }
+ y-=extra()
  if(y>468&&y<723&&x>=20&&x<380){let i=Math.floor((x-20)/40);if(Math.abs(y-489-offset(i)*35)<=18)take(i)}
 }
 start(data.lv);requestAnimationFrame(draw)
