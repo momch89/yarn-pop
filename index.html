@@ -16,7 +16,7 @@ const motifs=Array.from('🍓🐈🍮🐳🌷🍇🐸🍩🐥🍉🐙🦊🍔�
 let data={lv:1,best:{},theme:0,sound:true,vibe:true};try{Object.assign(data,JSON.parse(localStorage.yarnPop1))}catch{}
 function save(){try{localStorage.yarnPop1=JSON.stringify(data)}catch{}}
 const C=['#ff165e','#e0ff09','#00fbaa','#00d9ff','#975aff','#ecf6ff','#313352','#ff7116','#ff59da','#ffcc42','#ff987d','#aa5934','#ec2932','#a8ed44','#137c65','#3676ed','#9ca8c4','#ffdbac'],sym=['♥','★','◆','●','✦','☀','✚','▲','✿','✸','◇','■','▼','✖','☾','♠','○','♦']
-let W,H,depth,lv,grid,deck,bag,stack,total,count,score,best,combo,last,fx,hint,seed,done,ac,cloth,cap,txt,bg,card,accent,time=0
+let W,H,depth,lv,grid,deck,bag,stack,total,count,score,best,combo,popAt,fx,hint,seed,done,ac,cloth,cap,txt,bg,card,accent,time=0
 let heights,exposed,bottom,colorSlots,cursors,motion,serial,opened,lastTick,notice,noticeEnd
 const rand=n=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296*n)|0
 function tone(n,d=.16,delay=0){
@@ -78,8 +78,8 @@ function pattern(x,y,base,trim){
 function start(n){
  panel.close();lv=data.lv=n;save()
  W=n%2?90:71;H=n%2?92:71;seed=n*128;total=W*H
- done=false;score=best=combo=last=count=opened=serial=lastTick=noticeEnd=0
- stack=[];fx=[];motion=hint=null
+ done=false;score=best=combo=count=opened=serial=lastTick=noticeEnd=0
+ popAt=-Infinity;stack=[];fx=[];motion=hint=null
  heights=Array(W).fill(H)
  exposed=Array(C.length).fill(0);cursors=Array(C.length).fill(0)
  const inkCounts=C.map(()=>0),rgb=C.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)))
@@ -121,10 +121,6 @@ function start(n){
  colorSlots=[...new Set([...bottom,...grid.flat()])]
  cap=Math.max(n<11?6:n<101?5:4,colorSlots.length)
  bag=Array(cap).fill(null)
- const vh=800+extra()
- game.height=2*vh;g.setTransform(2,0,0,2,0,0)
- game.style.aspectRatio='400/'+vh
- game.style.width='min(100vw,'+(40000/vh)+'dvh,540px)' 
  cloth=document.createElement('canvas');cloth.width=W*16;cloth.height=H*16;let t=cloth.getContext('2d')
  grid.forEach((r,y)=>r.forEach((c,x)=>{
  t.save();t.translate(x*16,y*16);t.fillStyle=C[c];t.fillRect(0,0,16,16)
@@ -173,11 +169,11 @@ function offset(i){
  if(!deck[i].length)return 0
  let min=Infinity
  for(let k=0;k<LANES;k++)if(deck[k].length)min=Math.min(min,depth[k]-deck[k].length)
- return Math.min(4,depth[i]-deck[i].length-min)
+ return Math.min(deckRows()-3,depth[i]-deck[i].length-min)
 }
 function lockFor(reel){return Math.max(0,reel.unlock-opened)}
 function remember(){
- stack.push(JSON.stringify({deck,bag,heights,score,count,best,opened,serial,cursors}))
+ stack.push(JSON.stringify({deck,bag,heights,score,count,best,combo,opened,serial,cursors}))
  if(stack.length>240)stack.shift()
 }
 function notify(s){notice=s;noticeEnd=performance.now()+1700}
@@ -266,8 +262,8 @@ function step(now){
   reel.left-=xs.length
   if(reel.left===0){
    bag[k]=null
-   combo=last&&now-last<2100?combo+1:1
-   last=now;best=Math.max(best,combo)
+   combo++
+   popAt=now;best=Math.max(best,combo)
    score+=100*Math.min(combo,10)
    pulse(combo>=6?23:11);tone(-19,.12)
    const pitch=[0,4,7,9,12,16,19,21,24][Math.min(8,combo-1)]
@@ -287,9 +283,9 @@ function win(){
 }
 function undo(){
  if(!stack.length||done)return
- ;({deck,bag,heights,score,count,best,opened,serial,cursors}=JSON.parse(stack.pop()))
+ ;({deck,bag,heights,score,count,best,combo,opened,serial,cursors}=JSON.parse(stack.pop()))
  refreshBottom()
- motion=hint=null;combo=last=noticeEnd=0;fx=[];tone(-4)
+ motion=hint=null;popAt=-Infinity;noticeEnd=0;fx=[];tone(-4)
 }
 function suggest(){
  if(done)return
@@ -306,6 +302,8 @@ function suggest(){
  if(pos){hint={c,i:!pos.j&&!lockFor(deck[pos.i][0])?pos.i:-1};noticeEnd=0}
 }
 function extra(){return cap>9?84:0}
+const deckRows=()=>cap>9?5:7
+const deckScale=()=>cap>9?171/185:1
 const cols=()=>Math.min(9,cap)
 const pitchX=()=>Math.min(54,378/cols())
 const slot=i=>200+(i%cols()-(cols()-1)/2)*pitchX()
@@ -401,18 +399,19 @@ function draw(now){
  bg='#060709';card='#14161b';txt='#f1f6ff';accent=['#c3ff04','#05e7ff','#ff572d'][theme]
  if(!done&&!panel.open&&(!motion||now>=motion.at+motion.duration))step(now)
  if(hint?.c!=null&&!exposed[hint.c])hint=null
- box(0,0,400,800+extra(),0,bg)
+ box(0,0,400,800,0,bg)
  function button(x,y,w,s,z=16){box(x,y,w,42,5,card);label(s,x+w/2,y+21,z)}
  button(16,7,94,'LV '+String(lv).padStart(3,'0')+'  ▾');button(340,7,44,'⚙',22)
  label('YARN',183,29,26);label('POP',252,29,26,accent)
- for(let i=0;i<40;i++)box(19+6.3*i,57,4.8,6,0,i<count/total*40?accent:'#272a31')
+ if(combo)label((combo>=6?'FEVER':'COMBO')+' ×'+combo,68,60,13,accent)
+ for(let i=0;i<24;i++)box(126+6.1*i,57,4.6,6,0,i<count/total*24?accent:'#272a31')
  label(count+' / '+total,332,60,14)
  fabric(now)
- g.save();g.translate(0,extra())
- box(15,468,370,255,6,'#101218')
+ g.save();g.translate(0,468+extra());g.scale(1,deckScale());g.translate(0,-468)
+ box(15,468,370,10+35*deckRows(),6,'#101218')
  deck.forEach((q,i)=>{
   const x=40+i*40,off=offset(i)
-  for(let row=0;row<7;row++){
+  for(let row=0;row<deckRows();row++){
    const y=489+row*35,j=row-off,r=q[j]
    box(x-19,y-16,38,33,4,!r?'#07080b':'#1c2029')
    if(!r)continue
@@ -430,18 +429,18 @@ function draw(now){
     box(x-12,y-10,24,24,12,'#030507');box(x-12,y-12,24,24,12,C[c])
     box(x-7,y-9,11,4,2,'#ffffff55');label(sym[c],x,y+1,12,dark(c)?'white':'black')
    }
-   if(row===6&&q.length>j+1){box(x-4,y+4,22,12,3,'#07080c');label('+'+(q.length-j-1),x+7,y+10,9)}
+   if(row===deckRows()-1&&q.length>j+1){box(x-4,y+4,22,12,3,'#07080c');label('+'+(q.length-j-1),x+7,y+10,9)}
   }
  })
+ g.restore()
  let message='糸巻きか最下段の色をタップ  •  数字は残りのピクセル数'
  if(!bag.includes(null))message=motion?'巻き取り中  •  数字が 0 になると枠が空きます':'満杯  •  待機中の糸巻きをタップして戻す'
  if(hint)message=hint.k!=null?'光る枠の糸巻きをタップして戻す':'光る枠の色をタップ'
  if(now<noticeEnd)message=notice
  label(message,200,737,12)
  button(12,750,113,'↶ 戻す');button(137,750,126,'✦ ヒント');button(275,750,113,'↻ リトライ',14)
- g.restore()
- if(combo>=2&&now-last<1600&&!done){
- g.save();g.translate(269,132);g.rotate(-.12);let s=1+.24*Math.exp(-(now-last)/110);g.scale(s,s)
+ if(combo>=2&&now-popAt<630&&!done){
+ g.save();g.globalAlpha=Math.min(1,(630-now+popAt)/260);g.translate(269,132);g.rotate(-.12);let s=1+.24*Math.exp(-(now-popAt)/110);g.scale(s,s)
  box(-80,-24,160,48,4,accent);label((combo>=6?'FEVER':'COMBO')+' ×'+combo,0,0,21,'black');g.restore()}
  fx=fx.filter(o=>{let t=(now-o.at)/1000;if(t>.85)return false;g.globalAlpha=Math.max(0,Math.min(1,1-t/.85));label('✦',o.x+o.dx*t,o.y+o.dy*t+300*t*t,o.s,o.c);g.globalAlpha=1;return true})
  if(done){
@@ -450,15 +449,15 @@ function draw(now){
  requestAnimationFrame(draw)
 }
 function menu(levels=false){
- panel.innerHTML=levels?'<h3>ステージ　'+Object.keys(data.best).length+' / 300</h3><section>'+Array.from({length:300},(_,i)=>'<button class="'+(i+1===lv?'on':'')+'" onclick="start('+(i+1)+')">'+motifs[i%100]+'<br>'+(i+1)+(data.best[i+1]?'✓':'')+'</button>').join('')+'</section>':'<h2>Yarn Pop!</h2><p>各列の先頭の糸巻きか、編み地の下の色をタップ。最下段に出た同じ色の糸を自動で回収します。取れた列だけが一段下がり、他の色も同時に巻き取れます。</p><p>数字はあと何ピクセル巻けるかを表します。0で枠が空きます。枠の糸巻きをタップすると、残量を保ったまま元の列に戻せます。</p><p>？は先頭で色が判明。青いロックは新しい糸巻きをセットすると減ります。続けて巻き終えると得点アップ。6連鎖でフィーバー！</p>'+['ACID','ICE','FLARE'].map((s,i)=>'<button class="'+(data.theme===i?'on':'')+'" onclick="data.theme='+i+';save();menu()">'+s+'</button>').join('')+'<p class="controls"><button onclick="data.sound=!data.sound;save();menu()">♪ 効果音 '+(data.sound?'ON':'OFF')+'</button><button onclick="data.vibe=!data.vibe;save();pulse(20);menu()">振動 ' +(navigator.vibrate?(data.vibe?"ON":"OFF"):"非対応")+'</button><button onclick="menu(true)">ステージ一覧</button></p>'
+ panel.innerHTML=levels?'<h3>ステージ　'+Object.keys(data.best).length+' / 300</h3><section>'+Array.from({length:300},(_,i)=>'<button class="'+(i+1===lv?'on':'')+'" onclick="start('+(i+1)+')">'+motifs[i%100]+'<br>'+(i+1)+(data.best[i+1]?'✓':'')+'</button>').join('')+'</section>':'<h2>Yarn Pop!</h2><p>各列の先頭の糸巻きか、編み地の下の色をタップ。最下段に出た同じ色の糸を自動で回収します。取れた列だけが一段下がり、他の色も同時に巻き取れます。</p><p>数字はあと何ピクセル巻けるかを表します。0で枠が空きます。枠の糸巻きをタップすると、残量を保ったまま元の列に戻せます。</p><p>？は先頭で色が判明。青いロックは新しい糸巻きをセットすると減ります。糸巻きがいっぱいになるたびにコンボが増え、6個目からフィーバー。時間を空けてもコンボは続きます。</p>'+['ACID','ICE','FLARE'].map((s,i)=>'<button class="'+(data.theme===i?'on':'')+'" onclick="data.theme='+i+';save();menu()">'+s+'</button>').join('')+'<p class="controls"><button onclick="data.sound=!data.sound;save();menu()">♪ 効果音 '+(data.sound?'ON':'OFF')+'</button><button onclick="data.vibe=!data.vibe;save();pulse(20);menu()">振動 ' +(navigator.vibrate?(data.vibe?"ON":"OFF"):"非対応")+'</button><button onclick="menu(true)">ステージ一覧</button></p>'
  panel.innerHTML+='<button onclick="panel.close()">閉じる</button>';if(!panel.open)panel.showModal();if(levels)panel.querySelector('.on').scrollIntoView({block:'center'})
 }
 game.onpointerdown=e=>{
- let r=game.getBoundingClientRect(),x=(e.clientX-r.left)*400/r.width,y=(e.clientY-r.top)*(800+extra())/r.height
+ let r=game.getBoundingClientRect(),x=(e.clientX-r.left)*400/r.width,y=(e.clientY-r.top)*(800)/r.height
  try{ac??=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}
  if(y<53&&(x<118||x>332))return menu(x<150)
  if(done&&y>315&&y<388)return lv===300?menu(true):start(lv+1)
- if(y>=750+extra())return x<132?undo():x<270?suggest():start(lv)
+ if(y>=750)return x<132?undo():x<270?suggest():start(lv)
  if(done)return
  if(y>=381&&y<(extra()?445:413)){
   const j=Math.round((x-88)/34);if(j<0||j>8)return
@@ -471,7 +470,7 @@ game.onpointerdown=e=>{
   if(k>=0&&k<cap&&Math.abs(x-slot(k))<=pitchX()/2)putBack(k)
   return
  }
- y-=extra()
+ y=468+(y-468-extra())/deckScale()
  if(y>468&&y<723&&x>=20&&x<380){let i=Math.floor((x-20)/40);if(Math.abs(y-489-offset(i)*35)<=18)take(i)}
 }
 start(data.lv);requestAnimationFrame(draw)
